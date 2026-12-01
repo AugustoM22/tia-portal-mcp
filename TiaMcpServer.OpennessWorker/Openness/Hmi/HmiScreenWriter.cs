@@ -1,5 +1,6 @@
 using Siemens.Engineering;
 using Siemens.Engineering.HmiUnified;
+using Siemens.Engineering.HmiUnified.UI.ScreenGroup;
 using Siemens.Engineering.HmiUnified.UI.Screens;
 using TiaMcpServer.Contracts.Hmi;
 using TiaMcpServer.Contracts.Worker;
@@ -11,12 +12,25 @@ namespace TiaMcpServer.OpennessWorker.Openness.Hmi;
 /// <summary>Unified screens and screen items: create, update (attributes, tag dynamizations, event scripts) and delete.</summary>
 public static class HmiScreenWriter
 {
+    /// <summary>Finds a screen at the root or in any screen group (screen names are unique per HMI).</summary>
     private static HmiScreen FindScreen(HmiSoftware software, string name)
-        => software.Screens.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase))
+        => TryScreen(software, name)
             ?? throw new WorkerOperationException(WorkerFailureCategories.TargetNotFound, $"Screen '{name}' was not found.");
 
     private static HmiScreen? TryScreen(HmiSoftware software, string name)
-        => software.Screens.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+        => TryScreen(software.Screens, software.ScreenGroups, name);
+
+    private static HmiScreen? TryScreen(IEnumerable<HmiScreen> screens, IEnumerable<HmiScreenGroup> groups, string name)
+    {
+        var hit = screens.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (hit is not null) return hit;
+        foreach (var group in groups)
+        {
+            hit = TryScreen(group.Screens, group.Groups, name);
+            if (hit is not null) return hit;
+        }
+        return null;
+    }
 
     private static void SetStartScreen(HmiSoftware software, string screen, HmiWriteOutcomeInfo outcome)
         => Set(outcome, "startScreen", () =>
